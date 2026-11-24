@@ -53,7 +53,8 @@ export interface Source {
   tool: string;
   icon: string;
   tint: string;
-  by: { key: string; label: string; placeholder: string; also?: { key: string; label: string; placeholder: string } }[];
+  /** `prefer`: the provider asked first for this field (a description needs one that searches by meaning). */
+  by: { key: string; label: string; placeholder: string; prefer?: string; also?: { key: string; label: string; placeholder: string } }[];
   /** Each value is its own search (lookalikes of several companies). */
   split?: boolean;
 }
@@ -62,7 +63,8 @@ export const SOURCES: Source[] = [
     id: "companies", label: "Find companies", kind: "companies", tool: "treg.companies.search", icon: "building", tint: "#2563eb",
     hint: "By description, industry, technology or name",
     by: [
-      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams" },
+      // treg's cheapest route for a description matches words in company names; Exa searches by meaning
+      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams", prefer: "exa" },
       { key: "industry", label: "Industry", placeholder: "software" },
       { key: "technology", label: "Technology", placeholder: "HubSpot" },
       { key: "name", label: "Company name", placeholder: "Acme" },

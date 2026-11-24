@@ -43,15 +43,20 @@ export const runInput = z.object({ tableId: id, group: z.string().max(80), rowId
 interface Answer { status: number; json: unknown; costMicro: number; servedBy: string | null }
 
 /** One call to a treg catalog tool, with the key the Gateway holds and a ceiling on what it may spend. */
-async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD): Promise<Answer> {
+async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD, prefer?: string): Promise<Answer> {
   const fetchTreg = integrationFetch({ env, provider: "treg" });
   const payload = JSON.stringify(body);
   // Same tool and inputs, same key: treg replays the stored answer for nothing instead of charging again.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${tool}\n${payload}`));
+  // The preferred provider is part of the key: the same words asked of another provider are another call.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${tool}\n${payload}\n${prefer ?? ""}`));
   const key = "oe-" + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 44);
   const res = await fetchTreg(`https://treg.to/call/${tool}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "Idempotency-Key": key, "X-Treg-Route-Max-Cost": String(maxCost) },
+    headers: {
+      "content-type": "application/json", "Idempotency-Key": key, "X-Treg-Route-Max-Cost": String(maxCost),
+      // that provider alone: no falling through to the ones that would answer something else
+      ...(prefer ? { "X-Treg-Route-Prefer": prefer, "X-Treg-Route-Waterfall": "0" } : {}),
+    },
     body: payload,
   });
   const json: unknown = await res.json().catch(() => ({}));
@@ -81,9 +86,11 @@ export async function search({ source: sourceId, by, value, also, limit }: z.inf
   if (!source || !field) throw new Error("No such search");
   const seeds = source.split ? value.split(/[\s,]+/).filter(Boolean).slice(0, MAX_SEEDS) : [value];
   const each = Math.max(1, Math.ceil(limit / seeds.length));
-  const answers = await Promise.all(
-    seeds.map((seed) => treg(source.tool, { [by]: seed, ...(also && field.also ? { [field.also.key]: also } : {}), limit: each }, searchCap(each))),
-  );
+  const ask = (prefer?: string) =>
+    Promise.all(seeds.map((seed) => treg(source.tool, { [by]: seed, ...(also && field.also ? { [field.also.key]: also } : {}), limit: each }, searchCap(each), prefer)));
+  let answers = await ask(field.prefer);
+  // the preferred provider is down or has nothing: any provider is better than no rows
+  if (field.prefer && !answers.some((a) => a.status < 400 && recordsOf(a.json).length)) answers = await ask();
   const ok = answers.filter((a) => a.status < 400);
   if (!ok.length) throw new Error(refusal(answers[0]!));
   const { records, ids } = listRecords(source.kind, ok.flatMap((a) => recordsOf(a.json)), limit);
