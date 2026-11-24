@@ -58,6 +58,8 @@ export interface Filter {
   /** Shown from the start. */
   open?: boolean;
   prefer?: string;
+  /** How a country is said in this field's words, for a provider that reads meaning. */
+  place?: string;
 }
 export interface Source {
   id: string;
@@ -80,7 +82,7 @@ export const SOURCES: Source[] = [
       { key: "country", label: "Country", placeholder: "", type: "country", suggested: true },
       { key: "technology", label: "Technology", placeholder: "HubSpot", type: "text", identity: true, suggested: true },
       // treg's cheapest route for a description matches words in company names; Exa searches by meaning
-      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams", type: "text", identity: true, suggested: true, prefer: "exa" },
+      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams", type: "text", identity: true, suggested: true, prefer: "exa", place: "headquartered in" },
       { key: "name", label: "Company name", placeholder: "Acme", type: "text", identity: true },
       { key: "domain", label: "Domain", placeholder: "acme.com", type: "text", identity: true },
     ],
@@ -94,7 +96,7 @@ export const SOURCES: Source[] = [
       { key: "country", label: "Country", placeholder: "", type: "country", suggested: true },
       { key: "keywords", label: "Skills and topics", placeholder: "fintech, payments", type: "tags", suggested: true },
       { key: "location", label: "Location", placeholder: "London, United Kingdom", type: "text" },
-      { key: "q", label: "Describe them", placeholder: "Heads of growth at fintech startups", type: "text", identity: true },
+      { key: "q", label: "Describe them", placeholder: "Heads of growth at fintech startups", type: "text", identity: true, prefer: "exa", place: "based in" },
       { key: "full_name", label: "Full name", placeholder: "Ada Lovelace", type: "text", identity: true },
     ],
   },
@@ -126,7 +128,15 @@ export function searchBody(source: Source, values: Record<string, string>) {
   }
   const identity = source.filters.filter((f) => f.identity && body[f.key] !== undefined);
   if (!identity.length) return null;
-  return { body, prefer: identity.length === 1 ? identity[0]!.prefer : undefined };
+  const only = identity.length === 1 ? identity[0]! : undefined;
+  // A search by meaning has no country field: the country goes into the words instead
+  // ("AI design agents headquartered in Australia"), which it does follow.
+  if (only?.place && typeof body.country === "string") {
+    const name = COUNTRIES.find(([code]) => code === body.country)?.[1] ?? body.country;
+    body[only.key] = `${String(body[only.key])} ${only.place} ${name}`;
+    delete body.country;
+  }
+  return { body, prefer: only?.prefer };
 }
 export const MAX_SEEDS = 10; // a pasted list of lookalike seeds: at most this many searches
 export const ROUTE_CAP_USD = 0.25; // the most one row's call may spend

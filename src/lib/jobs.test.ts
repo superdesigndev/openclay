@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { autoMap, fillInputs, identityBody, judgeValue, listRecords, parseCsv, recordsOf } from "./jobs";
+import { SOURCES, autoMap, fillInputs, identityBody, judgeValue, listRecords, parseCsv, recordsOf, searchBody } from "./jobs";
 
 test("a search answer becomes named rows, whichever provider served it", () => {
   const answer = { output: { companies: [
@@ -31,4 +31,11 @@ test("an enrichment answer is one record; a judge answer is Yes or No", () => {
 
 test("CSV with quotes and commas", () => {
   expect(parseCsv('name,note\n"Acme, Inc","said ""hi"""\n')).toEqual([["name", "note"], ["Acme, Inc", 'said "hi"']]);
+});
+
+test("a described search says its country in words; a field search keeps the country filter", () => {
+  const companies = SOURCES[0]!;
+  expect(searchBody(companies, { q: "AI design agent", country: "AU" })).toEqual({ body: { q: "AI design agent headquartered in Australia" }, prefer: "exa" });
+  expect(searchBody(companies, { industry: "software", country: "AU" })).toEqual({ body: { industry: "software", country: "AU" }, prefer: undefined });
+  expect(searchBody(companies, { country: "AU" })).toBeNull();
 });
