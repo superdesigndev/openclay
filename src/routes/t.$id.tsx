@@ -13,6 +13,9 @@ import { getTable, runRow, setCell, updateTable } from "@/serverFunctions/tables
 
 export const Route = createFileRoute("/t/$id")({
   loader: ({ params }) => getTable({ data: { tableId: params.id } }),
+  // a table changes behind the page (a run on its parent fills it): never show a kept copy
+  staleTime: 0,
+  gcTime: 0,
   head: ({ loaderData }) => ({ meta: loaderData ? [{ title: loaderData.table.name }] : [] }),
   component: TablePage,
 });
@@ -38,11 +41,14 @@ function TablePage() {
 
   // another table (a linked one, the parent) is this same route with new data
   useEffect(() => {
-    setColumns(loaded.table.columns);
-    setRows(loaded.rows);
     setPanel(null);
     setRuns({});
-  }, [loaded.table.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded.table.id]);
+  // whenever the server's copy arrives again (a people table after its companies were re-run), show it
+  useEffect(() => {
+    setColumns(loaded.table.columns);
+    setRows(loaded.rows);
+  }, [loaded]);
 
   const fail = (cause: unknown) => setError(cause instanceof Error ? cause.message : "That didn't work.");
   async function saveColumns(next: Column[]) {
