@@ -44,11 +44,14 @@ interface Answer { status: number; json: unknown; costMicro: number; servedBy: s
 
 /** One call to a treg catalog tool, with the key the Gateway holds and a ceiling on what it may spend. */
 async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD, prefer?: string): Promise<Answer> {
+  // People at a company: Exa searches by meaning and reads a domain as words ("superdesign.dev"
+  // finds founders of other "Super Design"s), so it is never asked when the search names a domain.
+  const exclude = tool === "treg.people.search" && (body as { company_domain?: unknown }).company_domain && prefer !== "exa" ? "exa" : "";
   const fetchTreg = integrationFetch({ env, provider: "treg" });
   const payload = JSON.stringify(body);
   // Same tool and inputs, same key: treg replays the stored answer for nothing instead of charging again.
   // The preferred provider is part of the key: the same words asked of another provider are another call.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${tool}\n${payload}\n${prefer ?? ""}`));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${tool}\n${payload}\n${prefer ?? ""}\n${exclude}`));
   const key = "oe-" + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 44);
   const res = await fetchTreg(`https://treg.to/call/${tool}`, {
     method: "POST",
@@ -56,6 +59,7 @@ async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD, prefer
       "content-type": "application/json", "Idempotency-Key": key, "X-Treg-Route-Max-Cost": String(maxCost),
       // that provider alone: no falling through to the ones that would answer something else
       ...(prefer ? { "X-Treg-Route-Prefer": prefer, "X-Treg-Route-Waterfall": "0" } : {}),
+      ...(exclude ? { "X-Treg-Route-Exclude": exclude } : {}),
     },
     body: payload,
   });
