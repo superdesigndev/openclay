@@ -44,7 +44,21 @@ export interface Row {
 }
 
 // ---- where a list starts -------------------------------------------------------------------------
-// A search takes exactly one of its `by` fields (treg's routed searches name them as identities).
+// A search's `filters` are what the builder offers: the fields treg.to's routed searches take today
+// (catalog/endpoints/<tool>). `identity`: a field a search can be made of (it needs at least one);
+// the rest narrow it. `tags`: several values, comma separated. `prefer`: the provider asked first
+// when this is the only identity (a description needs one that searches by meaning).
+export interface Filter {
+  key: string;
+  label: string;
+  placeholder: string;
+  type: "text" | "country" | "tags";
+  identity?: boolean;
+  suggested?: boolean;
+  /** Shown from the start. */
+  open?: boolean;
+  prefer?: string;
+}
 export interface Source {
   id: string;
   label: string;
@@ -53,45 +67,67 @@ export interface Source {
   tool: string;
   icon: string;
   tint: string;
-  /** `prefer`: the provider asked first for this field (a description needs one that searches by meaning). */
-  by: { key: string; label: string; placeholder: string; prefer?: string; also?: { key: string; label: string; placeholder: string } }[];
-  /** Each value is its own search (lookalikes of several companies). */
-  split?: boolean;
+  filters: Filter[];
+  /** Each value of this field is its own search (lookalikes of several companies). */
+  split?: string;
 }
 export const SOURCES: Source[] = [
   {
     id: "companies", label: "Find companies", kind: "companies", tool: "treg.companies.search", icon: "building", tint: "#2563eb",
-    hint: "By description, industry, technology or name",
-    by: [
+    hint: "Filter by industry, technology, country or a description",
+    filters: [
+      { key: "industry", label: "Industry", placeholder: "software", type: "text", identity: true, suggested: true },
+      { key: "country", label: "Country", placeholder: "", type: "country", suggested: true },
+      { key: "technology", label: "Technology", placeholder: "HubSpot", type: "text", identity: true, suggested: true },
       // treg's cheapest route for a description matches words in company names; Exa searches by meaning
-      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams", prefer: "exa" },
-      { key: "industry", label: "Industry", placeholder: "software" },
-      { key: "technology", label: "Technology", placeholder: "HubSpot" },
-      { key: "name", label: "Company name", placeholder: "Acme" },
-      { key: "domain", label: "Domain", placeholder: "acme.com" },
+      { key: "q", label: "Describe them", placeholder: "AI design tools for product teams", type: "text", identity: true, suggested: true, prefer: "exa" },
+      { key: "name", label: "Company name", placeholder: "Acme", type: "text", identity: true },
+      { key: "domain", label: "Domain", placeholder: "acme.com", type: "text", identity: true },
     ],
   },
   {
     id: "people", label: "Find people", kind: "people", tool: "treg.people.search", icon: "users", tint: "#7c3aed",
-    hint: "By role, company or a description",
-    by: [
-      { key: "q", label: "Describe them", placeholder: "Heads of growth at fintech startups in London" },
-      { key: "title", label: "Job title", placeholder: "Head of Growth" },
-      { key: "company_domain", label: "Company domain", placeholder: "ramp.com", also: { key: "title", label: "Job title (optional)", placeholder: "Head of Sales" } },
-      { key: "full_name", label: "Full name", placeholder: "Ada Lovelace" },
+    hint: "Filter by role, company, place or a description",
+    filters: [
+      { key: "title", label: "Job title", placeholder: "Head of Growth", type: "text", identity: true, suggested: true },
+      { key: "company_domain", label: "Company domain", placeholder: "ramp.com", type: "text", identity: true, suggested: true },
+      { key: "country", label: "Country", placeholder: "", type: "country", suggested: true },
+      { key: "keywords", label: "Skills and topics", placeholder: "fintech, payments", type: "tags", suggested: true },
+      { key: "location", label: "Location", placeholder: "London, United Kingdom", type: "text" },
+      { key: "q", label: "Describe them", placeholder: "Heads of growth at fintech startups", type: "text", identity: true },
+      { key: "full_name", label: "Full name", placeholder: "Ada Lovelace", type: "text", identity: true },
     ],
   },
   {
     id: "similar", label: "Lookalikes of…", kind: "companies", tool: "treg.companies.similar", icon: "copy", tint: "#d97706",
-    hint: "Companies like ones you already know", split: true,
-    by: [{ key: "domain", label: "Company domains", placeholder: "ramp.com, brex.com" }],
+    hint: "Companies like ones you already know", split: "domain",
+    filters: [{ key: "domain", label: "Company domains", placeholder: "ramp.com, brex.com", type: "tags", identity: true, open: true }],
   },
   {
     id: "news", label: "News on a topic", kind: "news", tool: "treg.google.serp.news", icon: "news", tint: "#ea580c",
     hint: 'Recent articles, like "raises Series A"',
-    by: [{ key: "q", label: "Topic", placeholder: "raises Series A fintech" }],
+    filters: [{ key: "q", label: "Topic", placeholder: "raises Series A fintech", type: "text", identity: true, open: true }],
   },
 ];
+export const COUNTRIES: [string, string][] = [
+  ["US", "United States"], ["GB", "United Kingdom"], ["CA", "Canada"], ["AU", "Australia"], ["DE", "Germany"], ["FR", "France"],
+  ["NL", "Netherlands"], ["ES", "Spain"], ["IT", "Italy"], ["SE", "Sweden"], ["DK", "Denmark"], ["NO", "Norway"], ["FI", "Finland"],
+  ["IE", "Ireland"], ["CH", "Switzerland"], ["AT", "Austria"], ["BE", "Belgium"], ["PT", "Portugal"], ["PL", "Poland"], ["IL", "Israel"],
+  ["AE", "United Arab Emirates"], ["IN", "India"], ["SG", "Singapore"], ["JP", "Japan"], ["KR", "South Korea"], ["CN", "China"],
+  ["HK", "Hong Kong"], ["BR", "Brazil"], ["MX", "Mexico"], ["AR", "Argentina"], ["ZA", "South Africa"], ["NZ", "New Zealand"],
+];
+/** The search request a set of filter values makes; null when no identity field is filled. */
+export function searchBody(source: Source, values: Record<string, string>) {
+  const body: Record<string, string | string[]> = {};
+  for (const f of source.filters) {
+    const v = (values[f.key] ?? "").trim();
+    if (!v) continue;
+    body[f.key] = f.type === "tags" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v;
+  }
+  const identity = source.filters.filter((f) => f.identity && body[f.key] !== undefined);
+  if (!identity.length) return null;
+  return { body, prefer: identity.length === 1 ? identity[0]!.prefer : undefined };
+}
 export const MAX_SEEDS = 10; // a pasted list of lookalike seeds: at most this many searches
 export const ROUTE_CAP_USD = 0.25; // the most one row's call may spend
 export const searchCap = (rows: number) => Math.max(ROUTE_CAP_USD, rows * 0.03);

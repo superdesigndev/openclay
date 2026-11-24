@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { rows, tables } from "@/db/schema";
 import {
   COLUMN_JOBS, MAX_SEEDS, ROUTE_CAP_USD, SOURCES, cellFrom, fillInputs, identityBody, judgeBody, judgeValue,
-  listRecords, recordsOf, searchCap, slug,
+  listRecords, recordsOf, searchBody, searchCap, slug,
   type Cell, type Column, type Run,
 } from "@/lib/jobs";
 
@@ -26,8 +26,7 @@ const column = z.object({ id: z.string().min(1).max(80), label: z.string().min(1
 const id = z.string().uuid();
 
 export const searchInput = z.object({
-  source: z.string(), by: z.string(), value: z.string().trim().min(1).max(400), also: z.string().trim().max(200).optional(),
-  limit: z.number().int().min(1).max(100),
+  source: z.string(), values: z.record(z.string().max(40), z.string().max(400)), limit: z.number().int().min(1).max(100),
 }).strict();
 export const createInput = z.object({
   name: z.string().trim().min(1).max(80), kind: z.enum(["companies", "people", "news", "rows"]),
@@ -40,7 +39,7 @@ export const cellInput = z.object({ rowId: id, column: z.string().max(80), value
 export const runInput = z.object({ tableId: id, group: z.string().max(80), rowId: id }).strict();
 
 // ---- treg ----------------------------------------------------------------------------------------
-interface Answer { status: number; json: unknown; costMicro: number; servedBy: string | null }
+interface Answer { status: number; json: unknown; costMicro: number; servedBy: string | null; ignored: string[] }
 
 /** One call to a treg catalog tool, with the key the Gateway holds and a ceiling on what it may spend. */
 async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD, prefer?: string): Promise<Answer> {
@@ -65,6 +64,7 @@ async function treg(tool: string, body: unknown, maxCost = ROUTE_CAP_USD, prefer
     status: res.status, json,
     costMicro: Number(res.headers.get("x-treg-cost-micro") ?? meta.charged_micro ?? 0) || 0,
     servedBy: res.headers.get("x-treg-served-by") ?? (typeof meta.served_by === "string" ? meta.served_by : null),
+    ignored: (res.headers.get("x-treg-ignored-filters") ?? "").split(",").map((x) => x.trim()).filter(Boolean),
   };
 }
 
@@ -80,17 +80,19 @@ function refusal(a: Answer): string {
 
 // ---- searches ------------------------------------------------------------------------------------
 /** A search's rows, named and deduplicated, to preview before they become a table. */
-export async function search({ source: sourceId, by, value, also, limit }: z.infer<typeof searchInput>) {
+export async function search({ source: sourceId, values, limit }: z.infer<typeof searchInput>) {
   const source = SOURCES.find((s) => s.id === sourceId);
-  const field = source?.by.find((b) => b.key === by);
-  if (!source || !field) throw new Error("No such search");
-  const seeds = source.split ? value.split(/[\s,]+/).filter(Boolean).slice(0, MAX_SEEDS) : [value];
-  const each = Math.max(1, Math.ceil(limit / seeds.length));
-  const ask = (prefer?: string) =>
-    Promise.all(seeds.map((seed) => treg(source.tool, { [by]: seed, ...(also && field.also ? { [field.also.key]: also } : {}), limit: each }, searchCap(each), prefer)));
-  let answers = await ask(field.prefer);
+  const made = source && searchBody(source, values);
+  if (!source || !made) throw new Error("Add at least one filter that says what to look for.");
+  const { body, prefer } = made;
+  // lookalikes: each seed is its own search
+  const seeds = source.split && Array.isArray(body[source.split]) ? (body[source.split] as string[]).slice(0, MAX_SEEDS) : null;
+  const bodies = seeds ? seeds.map((seed) => ({ ...body, [source.split!]: seed })) : [body];
+  const each = Math.max(1, Math.ceil(limit / bodies.length));
+  const ask = (provider?: string) => Promise.all(bodies.map((b) => treg(source.tool, { ...b, limit: each }, searchCap(each), provider)));
+  let answers = await ask(prefer);
   // the preferred provider is down or has nothing: any provider is better than no rows
-  if (field.prefer && !answers.some((a) => a.status < 400 && recordsOf(a.json).length)) answers = await ask();
+  if (prefer && !answers.some((a) => a.status < 400 && recordsOf(a.json).length)) answers = await ask();
   const ok = answers.filter((a) => a.status < 400);
   if (!ok.length) throw new Error(refusal(answers[0]!));
   const { records, ids } = listRecords(source.kind, ok.flatMap((a) => recordsOf(a.json)), limit);
@@ -98,6 +100,8 @@ export async function search({ source: sourceId, by, value, also, limit }: z.inf
     records, ids,
     costMicro: answers.reduce((n, a) => n + a.costMicro, 0),
     servedBy: [...new Set(ok.map((a) => a.servedBy).filter((s) => s !== null))],
+    // filters the provider that answered could not apply
+    ignored: [...new Set(ok.flatMap((a) => a.ignored))],
   };
 }
 
