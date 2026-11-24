@@ -83,6 +83,31 @@ function refusal(a: Answer): string {
   return String(d.message ?? d.error ?? (typeof j.detail === "string" ? j.detail : "") ?? "") || `treg answered ${a.status}`;
 }
 
+// ---- who answers a tool -------------------------------------------------------------------------
+export const providersInput = z.object({ tools: z.array(z.string().regex(/^[a-z0-9.\-_]+$/).max(120)).max(40) }).strict();
+const PROVIDERS = new Map<string, string[]>(); // kept while the Worker lives: the catalog changes rarely
+
+/** The providers behind each routed tool, in the order treg asks them (its routing plan). Free: a catalog read. */
+export async function providers({ tools }: z.infer<typeof providersInput>) {
+  // decoration: with no treg key the page simply shows no logos
+  const fetchTreg = integrationFetch({ env, provider: "treg", optional: true });
+  if (!fetchTreg) return {};
+  const out: Record<string, string[]> = {};
+  await Promise.all(
+    tools.map(async (tool) => {
+      let found = PROVIDERS.get(tool);
+      if (!found) {
+        const res = await fetchTreg(`https://treg.to/catalog/endpoints/${tool}`).catch(() => null);
+        const json = res?.ok ? ((await res.json().catch(() => null)) as { routing?: { plan?: { endpoint_id?: string }[] } } | null) : null;
+        found = [...new Set((json?.routing?.plan ?? []).map((c) => String(c.endpoint_id ?? "").split(".")[0]!).filter(Boolean))];
+        if (found.length) PROVIDERS.set(tool, found);
+      }
+      out[tool] = found;
+    }),
+  );
+  return out;
+}
+
 // ---- searches ------------------------------------------------------------------------------------
 /** A search's rows, named and deduplicated, to preview before they become a table. */
 export async function search({ source: sourceId, values, limit }: z.infer<typeof searchInput>) {

@@ -3,6 +3,7 @@ import { ArrowRight, Table2, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { AppShell } from "@/client/components/AppShell";
 import { SourceTile } from "@/client/components/SourceTile";
+import { TregProviders } from "@/client/components/TregProviders";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { SOURCES, parseCsv, uniqueColumnId, type Cell, type Column } from "@/lib/jobs";
 import { createTable, deleteTable, getTables } from "@/serverFunctions/tables";
@@ -50,15 +51,16 @@ function Start() {
 
         <div className="mt-7 grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
           {SOURCES.map((s) => (
-            <Link key={s.id} to="/new/$source" params={{ source: s.id }} className={`${card} min-h-36 flex-col gap-3.5 p-[18px]`}>
+            <Link key={s.id} to="/new/$source" params={{ source: s.id }} className={`${card} min-h-44 flex-col gap-3.5 p-[18px]`}>
               <SourceTile icon={s.icon} tint={s.tint} />
               <span>
                 <strong className="block text-sm font-semibold">{s.label}</strong>
                 <small className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">{s.hint}</small>
               </span>
+              <span className="mt-auto"><TregProviders tool={s.tool} compact /></span>
             </Link>
           ))}
-          <button type="button" onClick={() => file.current?.click()} className={`${card} min-h-36 cursor-pointer flex-col gap-3.5 p-[18px] text-left`}>
+          <button type="button" onClick={() => file.current?.click()} className={`${card} min-h-44 cursor-pointer flex-col gap-3.5 p-[18px] text-left`}>
             <span className="grid size-[38px] place-items-center rounded-[10px] bg-success/10 text-success">
               <Upload className="size-[19px]" />
             </span>

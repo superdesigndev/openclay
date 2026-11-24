@@ -3,6 +3,7 @@ import { ChevronLeft, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { AppShell } from "@/client/components/AppShell";
 import { SourceTile } from "@/client/components/SourceTile";
+import { ProviderLogo, TregProviders } from "@/client/components/TregProviders";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
@@ -162,6 +163,7 @@ function Finder() {
           </label>
 
           <div className="mt-auto space-y-2 pt-3">
+            <TregProviders tool={source.tool} note="treg asks them in turn, cheapest first; the first with an answer fills the preview." />
             {active.length > 0 && !ready && (
               <p className="text-xs text-muted-foreground">
                 Add what to look for: {source.filters.filter((f) => f.identity).map((f) => f.label.toLowerCase()).join(", ")}.
@@ -189,7 +191,12 @@ function Finder() {
               <>
                 <strong>{found.records.length} rows</strong>
                 <span className="text-muted-foreground">
-                  {found.servedBy.length ? `from ${found.servedBy.map((s) => s.split(".")[0]).join(", ")} · ` : ""}
+                  <span className="inline-flex items-center gap-1.5 align-middle">
+                    {[...new Set(found.servedBy.map((s) => s.split(".")[0]!))].map((slug) => (
+                      <span key={slug} className="inline-flex items-center gap-1"><ProviderLogo slug={slug} size={16} /> {slug}</span>
+                    ))}
+                  </span>
+                  {found.servedBy.length ? " · " : ""}
                   {usd(found.costMicro)}
                 </span>
                 {found.ignored.length > 0 && (

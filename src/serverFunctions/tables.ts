@@ -43,3 +43,8 @@ export const runRow = createServerFn({ method: "POST" })
   .middleware([ensureUserMiddleware])
   .validator((data: unknown) => t.runInput.parse(data))
   .handler(({ data, context }) => t.runRow(context.user.orgId, data));
+
+export const getProviders = createServerFn({ method: "POST" })
+  .middleware([ensureUserMiddleware])
+  .validator((data: unknown) => t.providersInput.parse(data))
+  .handler(({ data }) => t.providers(data));

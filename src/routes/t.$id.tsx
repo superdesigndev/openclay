@@ -2,6 +2,7 @@ import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, Download, Pencil, Play, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "@/client/components/AppShell";
+import { ProviderLogo, TregProviders } from "@/client/components/TregProviders";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
@@ -419,6 +420,7 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
       <PanelHead title={def.label} back={back} close={close} />
       <div className="min-h-0 flex-1 overflow-auto px-3.5 pb-3.5">
         <p className="mt-3 text-muted-foreground">{def.note}.</p>
+        {!def.judge && <div className="mt-3"><TregProviders tool={def.tool} /></div>}
         {def.judge ? (
           <>
             <h4 className={h4}>Column name</h4>
@@ -519,7 +521,7 @@ function CellPanel({ row, column, child, running, close, rerun, save }: {
   const facts: [string, ReactNode][] = run
     ? [
         ["state", run.state],
-        ["provider", run.served_by ?? "–"],
+        ["provider", run.served_by ? <span key="p" className="inline-flex items-center gap-1.5"><ProviderLogo slug={run.served_by.split(".")[0]!} size={16} />{run.served_by}</span> : "–"],
         ["cost", usd(run.cost_micro)],
         ...(run.confidence != null ? [["confidence", `${Math.round(run.confidence * 100)}%`] as [string, ReactNode]] : []),
         ["asked with", Object.entries(run.inputs).map(([k, v]) => `${k}: ${String(v)}`).join("\n") || "–"],
