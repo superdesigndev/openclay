@@ -165,7 +165,7 @@ function Finder() {
                 <table className="w-max min-w-full border-separate border-spacing-0 text-[13px]">
                   <thead>
                     <tr>
-                      <th className={`${th} w-11 text-right`}>#</th>
+                      <th className={`${th} w-11 min-w-11 text-right text-muted-foreground`}>#</th>
                       {found.ids.map((id) => (
                         <th key={id} className={th}>{id}</th>
                       ))}
@@ -174,7 +174,7 @@ function Finder() {
                   <tbody>
                     {found.records.map((r, i) => (
                       <tr key={i} className="hover:bg-muted/50">
-                        <td className={`${td} text-right text-muted-foreground tabular-nums`}>{i + 1}</td>
+                        <td className={num}>{i + 1}</td>
                         {found.ids.map((id) => (
                           <td key={id} className={td} title={String(r[id] ?? "")}>{r[id]}</td>
                         ))}
@@ -198,4 +198,7 @@ function Finder() {
 
 const label = "text-[11px] font-semibold tracking-wider text-muted-foreground uppercase";
 const th = "sticky top-0 z-10 border-r border-b border-border bg-muted px-2.5 h-[34px] text-left font-medium whitespace-nowrap";
-const td = "border-r border-b border-border px-2.5 h-[34px] max-w-[260px] min-w-[120px] truncate";
+const cellBase = "border-r border-b border-border px-2.5 h-[34px] truncate";
+const td = `${cellBase} max-w-[260px] min-w-[120px]`;
+// the row number: as narrow as its digits
+const num = `${cellBase} w-11 min-w-11 text-right text-muted-foreground tabular-nums`;

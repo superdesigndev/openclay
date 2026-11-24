@@ -202,7 +202,7 @@ function TablePage() {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.id} className="hover:bg-muted/50">
-                  <td className={`${td} w-11 min-w-11 text-right text-muted-foreground tabular-nums`}>{i + 1}</td>
+                  <td className={num}>{i + 1}</td>
                   {columns.map((c) => {
                     const on = panel?.mode === "cell" && panel.rowId === r.id && panel.columnId === c.id;
                     return (
@@ -569,6 +569,9 @@ function download(name: string, csv: string) {
 }
 
 const th = "sticky top-0 z-10 border-r border-b border-border bg-muted px-2.5 h-[34px] text-left font-medium whitespace-nowrap";
-const td = "border-r border-b border-border px-2.5 h-[34px] max-w-[260px] min-w-[120px] truncate";
+const cellBase = "border-r border-b border-border px-2.5 h-[34px] truncate";
+const td = `${cellBase} max-w-[260px] min-w-[120px]`;
+// the row number: as narrow as its digits
+const num = `${cellBase} w-11 min-w-11 text-right text-muted-foreground tabular-nums`;
 const h4 = "mt-[18px] mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase";
 const full = "mt-3 block max-h-[50vh] overflow-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-[12.5px] break-words whitespace-pre-wrap";
