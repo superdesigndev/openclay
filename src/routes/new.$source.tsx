@@ -163,7 +163,7 @@ function Finder() {
           </label>
 
           <div className="mt-auto space-y-2 pt-3">
-            <TregProviders tool={source.tool} note="treg asks them in turn, cheapest first; the first with an answer fills the preview." />
+            <TregProviders tool={source.tool} filled={Object.keys(searchBody(source, shown)?.body ?? {})} note="treg asks them in turn, cheapest first; the first with an answer fills the preview." />
             {active.length > 0 && !ready && (
               <p className="text-xs text-muted-foreground">
                 Add what to look for: {source.filters.filter((f) => f.identity).map((f) => f.label.toLowerCase()).join(", ")}.

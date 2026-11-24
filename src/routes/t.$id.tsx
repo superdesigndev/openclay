@@ -420,7 +420,11 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
       <PanelHead title={def.label} back={back} close={close} />
       <div className="min-h-0 flex-1 overflow-auto px-3.5 pb-3.5">
         <p className="mt-3 text-muted-foreground">{def.note}.</p>
-        {!def.judge && <div className="mt-3"><TregProviders tool={def.tool} /></div>}
+        {!def.judge && (
+          <div className="mt-3">
+            <TregProviders tool={def.tool} filled={Object.keys(mapping).filter((k) => mapping[k]?.trim())} note="treg asks them in turn, cheapest first; the first with an answer fills the row." />
+          </div>
+        )}
         {def.judge ? (
           <>
             <h4 className={h4}>Column name</h4>

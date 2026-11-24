@@ -85,21 +85,33 @@ function refusal(a: Answer): string {
 
 // ---- who answers a tool -------------------------------------------------------------------------
 export const providersInput = z.object({ tools: z.array(z.string().regex(/^[a-z0-9.\-_]+$/).max(120)).max(40) }).strict();
-const PROVIDERS = new Map<string, string[]>(); // kept while the Worker lives: the catalog changes rarely
+export interface Provider { slug: string; accepts: string[][] }
+const PROVIDERS = new Map<string, Provider[]>(); // kept while the Worker lives: the catalog changes rarely
 
-/** The providers behind each routed tool, in the order treg asks them (its routing plan). Free: a catalog read. */
+/**
+ * The providers behind each routed tool, in the order treg asks them (its routing plan), each with
+ * the input sets it can answer from. Free: a catalog read.
+ */
 export async function providers({ tools }: z.infer<typeof providersInput>) {
   // decoration: with no treg key the page simply shows no logos
   const fetchTreg = integrationFetch({ env, provider: "treg", optional: true });
   if (!fetchTreg) return {};
-  const out: Record<string, string[]> = {};
+  const out: Record<string, Provider[]> = {};
   await Promise.all(
     tools.map(async (tool) => {
       let found = PROVIDERS.get(tool);
       if (!found) {
         const res = await fetchTreg(`https://treg.to/catalog/endpoints/${tool}`).catch(() => null);
-        const json = res?.ok ? ((await res.json().catch(() => null)) as { routing?: { plan?: { endpoint_id?: string }[] } } | null) : null;
-        found = [...new Set((json?.routing?.plan ?? []).map((c) => String(c.endpoint_id ?? "").split(".")[0]!).filter(Boolean))];
+        const json = res?.ok ? ((await res.json().catch(() => null)) as { routing?: { plan?: { endpoint_id?: string; accepts?: string[][] }[] } } | null) : null;
+        const bySlug = new Map<string, Provider>();
+        for (const c of json?.routing?.plan ?? []) {
+          const slug = String(c.endpoint_id ?? "").split(".")[0]!;
+          if (!slug) continue;
+          const p = bySlug.get(slug) ?? { slug, accepts: [] };
+          p.accepts.push(...(c.accepts ?? []));
+          bySlug.set(slug, p);
+        }
+        found = [...bySlug.values()];
         if (found.length) PROVIDERS.set(tool, found);
       }
       out[tool] = found;
