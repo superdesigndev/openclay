@@ -4,16 +4,17 @@ import { defineEveryApp } from "@every-app/sdk";
 // the bindings it lists (env.DB), never the file.
 export default defineEveryApp({
   id: "openenrich",
-  name: "Openenrich",
-  description: "A todo list that shows who you are and what it was allowed.",
+  name: "OpenEnrich",
+  description:
+    "Build a list of companies or people, then enrich every row: emails, phones, company data, AI judgments.",
   resources: {
     d1: ["DB"],
   },
-  // Every route needs a member the Gateway signed in. A route something else
-  // must reach (a provider's webhook, an OAuth callback) is listed here:
-  // public: [{ path: "/webhooks/github", methods: ["POST"] }]
   // What the Gateway does for the app with keys it holds. A call for anything not listed is refused.
   capabilities: {
-    members: { access: "read", why: "Shows who can open this app." },
+    treg: {
+      access: "read",
+      why: "Runs the searches and the enrichment of each row.",
+    },
   },
 });

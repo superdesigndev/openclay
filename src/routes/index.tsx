@@ -1,273 +1,128 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
+import { ArrowRight, Table2, Trash2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { AppShell } from "@/client/components/AppShell";
-import { CopyButton } from "@/client/components/CopyButton";
-import { PageHeader } from "@/client/components/PageHeader";
+import { SourceTile } from "@/client/components/SourceTile";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
-import { Checkbox } from "@/client/components/ui/checkbox";
-import { Input } from "@/client/components/ui/input";
-import { getHome } from "@/serverFunctions/home";
-import {
-  createTodo,
-  deleteTodo,
-  getTodos,
-  updateTodo,
-} from "@/serverFunctions/todos";
+import { SOURCES, parseCsv, uniqueColumnId, type Cell, type Column } from "@/lib/jobs";
+import { createTable, deleteTable, getTables } from "@/serverFunctions/tables";
 
 export const Route = createFileRoute("/")({
-  loader: async () => {
-    const [home, todos] = await Promise.all([getHome(), getTodos()]);
-    return { home, todos };
-  },
-  // The app's name, which the server made from its id (env.EVERYAPP_APP_ID).
-  head: ({ loaderData }) => ({
-    meta: loaderData ? [{ title: loaderData.home.name }] : [],
-  }),
-  component: Home,
+  loader: () => getTables(),
+  head: () => ({ meta: [{ title: "OpenEnrich" }] }),
+  component: Start,
 });
 
-function Home() {
-  const { home, todos } = Route.useLoaderData();
-  const { user, name, tools, members } = home;
+function Start() {
+  const tables = Route.useLoaderData();
   const router = useRouter();
-  const [title, setTitle] = useState("");
+  const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // A change goes to a server function; the loader then reads the list again.
-  async function change(work: () => Promise<unknown>) {
+  async function importCsv(chosen: File) {
     setError(null);
     try {
-      await work();
-      await router.invalidate();
+      const [head, ...body] = parseCsv(await chosen.text());
+      if (!head || !body.length) throw new Error("That file has no rows.");
+      const columns: Column[] = [];
+      for (const label of head) columns.push({ id: uniqueColumnId(columns, label), label: label.trim() || "column" });
+      const records = body.slice(0, 2000).map((line) => Object.fromEntries(columns.map((c, i): [string, Cell] => [c.id, line[i]?.trim() || null])));
+      const { id } = await createTable({ data: { name: chosen.name.replace(/\.csv$/i, ""), kind: "rows", columns, records } });
+      await router.navigate({ to: "/t/$id", params: { id } });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "That didn't work.");
     }
   }
 
   return (
-    <AppShell>
-      <PageHeader
-        title={name}
-        description={
-          <>
-            A todo list, for now.
-            {typeof members === "number" && <> {whoCanOpen(members)}</>}
-          </>
-        }
-      />
-
-      <Section
-        title="Make it something else"
-        description="Open this app's folder in a coding agent (Claude Code, Codex or Cursor) and say what it should become:"
-      >
-        <div
-          className={`${panel} flex items-start justify-between gap-3 px-5 py-4`}
-        >
-          <p className="min-w-0">{PROMPT}</p>
-          <CopyButton value={PROMPT} successMessage="Copied the prompt." />
-        </div>
-        <p className={note}>
-          The agent already knows EveryApp. The folder carries the{" "}
-          <code>{BUILD_SKILL}</code> skill: how to build one, with patterns from
-          real apps.
+    <AppShell wide>
+      <div className="mx-auto w-full max-w-[1040px] overflow-y-auto pt-6 pb-16">
+        <h1 className="text-3xl font-semibold tracking-tight">OpenEnrich</h1>
+        <p className="mt-2 max-w-xl text-muted-foreground">
+          Build a list of companies or people, then enrich every row: work emails, phones, company
+          data and AI judgments. Each cell is one call through treg, on your team's balance.
         </p>
-      </Section>
-
-      <Section
-        title="You"
-        description="You signed in at the Gateway. It tells this app who you are, signed so the app can trust it. The app has no login of its own."
-      >
-        <div className={`${panel} px-5 py-4`}>
-          <p className="font-medium">{user.email}</p>
-          <p className={note}>
-            {user.orgRole} of {user.orgId}
-          </p>
-        </div>
-      </Section>
-
-      <Section
-        title="What this app was allowed"
-        description={
-          <>
-            Listed in <code>everyapp.config.ts</code>, which the Gateway keeps:
-            its resources, public routes, providers, capabilities and secrets.
-            The app gets only what that file lists; the Gateway refuses the
-            rest.
-          </>
-        }
-      >
-        <dl className={`${panel} divide-y divide-border text-sm`}>
-          <Allowed term="capabilities" items={["members (read)"]}>
-            What the Gateway does for the app with keys it holds;{" "}
-            {typeof members === "number" ? (
-              <>
-                <code>members</code> is how this page knows who can open it.
-              </>
-            ) : (
-              <>
-                the Gateway refused <code>listMembers()</code>:{" "}
-                <code>{members.refused}</code>.
-              </>
-            )}
-          </Allowed>
-          <Allowed term="tools" items={tools}>
-            What an AI assistant may do here, through your Gateway (
-            <code>src/tools.ts</code>). Read-only connections get the read
-            tools; the assistant asks before one that deletes.
-          </Allowed>
-        </dl>
-      </Section>
-
-      <Section title="Todos">
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = title.trim();
-            if (!next) return;
-            setTitle("");
-            void change(() => createTodo({ data: { title: next } }));
-          }}
-        >
-          <Input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="New todo"
-            aria-label="New todo"
-            className="bg-card"
-          />
-          <Button type="submit">Add</Button>
-        </form>
         {error && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="mt-4">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {todos.length === 0 ? (
-          <p className={note}>
-            Nothing yet. Add one above, or ask your AI client to.
-          </p>
-        ) : (
-          <ul className={`${panel} divide-y divide-border`}>
-            {todos.map((todo) => (
-              <li
-                key={todo.id}
-                className="flex items-center gap-3 py-2 pr-2 pl-5"
-              >
-                <Checkbox
-                  checked={todo.completed}
-                  aria-label={`Done: ${todo.title}`}
-                  onCheckedChange={(completed) =>
-                    change(() =>
-                      updateTodo({ data: { id: todo.id, completed } }),
-                    )
-                  }
-                />
-                <span
-                  className={
-                    todo.completed
-                      ? "min-w-0 flex-1 text-muted-foreground line-through"
-                      : "min-w-0 flex-1"
-                  }
+
+        <div className="mt-7 grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+          {SOURCES.map((s) => (
+            <Link key={s.id} to="/new/$source" params={{ source: s.id }} className={`${card} min-h-36 flex-col gap-3.5 p-[18px]`}>
+              <SourceTile icon={s.icon} tint={s.tint} />
+              <span>
+                <strong className="block text-sm font-semibold">{s.label}</strong>
+                <small className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">{s.hint}</small>
+              </span>
+            </Link>
+          ))}
+          <button type="button" onClick={() => file.current?.click()} className={`${card} min-h-36 cursor-pointer flex-col gap-3.5 p-[18px] text-left`}>
+            <span className="grid size-[38px] place-items-center rounded-[10px] bg-success/10 text-success">
+              <Upload className="size-[19px]" />
+            </span>
+            <span>
+              <strong className="block text-sm font-semibold">Import CSV</strong>
+              <small className="mt-0.5 block text-[12.5px] leading-snug text-muted-foreground">Bring a list you already have</small>
+            </span>
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept=".csv,text/csv"
+            hidden
+            onChange={(event) => {
+              const chosen = event.target.files?.[0];
+              event.target.value = "";
+              if (chosen) void importCsv(chosen);
+            }}
+          />
+        </div>
+
+        <div className="mt-11 mb-3.5 flex items-baseline gap-2">
+          <h2 className="text-xl font-semibold tracking-tight">Your tables</h2>
+          <span className="font-mono text-xs text-muted-foreground">{tables.length}</span>
+        </div>
+        {tables.length ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
+            {tables.map((t) => (
+              <div key={t.id} className="group relative">
+                <Link to="/t/$id" params={{ id: t.id }} className={`${card} items-center gap-3.5 px-4 py-3.5`}>
+                  <span className="grid size-[38px] shrink-0 place-items-center rounded-[10px] bg-muted text-muted-foreground">
+                    <Table2 className="size-[19px]" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-sm font-semibold">{t.name}</strong>
+                    <span className="mt-1 block font-mono text-[11.5px] text-muted-foreground">
+                      {t.rows} rows · {t.columns} columns{t.parentId ? " · linked" : ""}
+                    </span>
+                  </span>
+                  <ArrowRight className="mr-6 size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </Link>
+                <button
+                  type="button"
+                  aria-label={`Delete ${t.name}`}
+                  onClick={() => {
+                    if (!confirm(`Delete the table "${t.name}" and its ${t.rows} rows?`)) return;
+                    void deleteTable({ data: { tableId: t.id } }).then(() => router.invalidate());
+                  }}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive"
                 >
-                  {todo.title}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Delete: ${todo.title}`}
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={() =>
-                    change(() => deleteTodo({ data: { id: todo.id } }))
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </li>
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
             ))}
-          </ul>
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-border p-7 text-center text-muted-foreground">
+            No tables yet. Start with a search above, or import a CSV.
+          </p>
         )}
-      </Section>
+      </div>
     </AppShell>
   );
 }
 
-/** A titled part of the page: what it is, then its content. */
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-3">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-        {description ? <p className={note}>{description}</p> : null}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** One row of the Allowed panel: a manifest field, what it lists, and what that means. */
-function Allowed({
-  term,
-  items,
-  children,
-}: {
-  term: string;
-  items: readonly string[];
-  children: ReactNode;
-}) {
-  return (
-    // One block on a phone; on wider screens the term sits beside the rest.
-    <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:gap-6">
-      <dt className="shrink-0 font-mono text-muted-foreground sm:w-28">
-        {term}
-      </dt>
-      <dd className="min-w-0 space-y-0.5">
-        <p>
-          {items.length === 0 ? (
-            <span className="text-muted-foreground">none</span>
-          ) : (
-            items.map((item) => (
-              <Fragment key={item}>
-                <code>{item}</code>{" "}
-              </Fragment>
-            ))
-          )}
-        </p>
-        <p className="text-muted-foreground">{children}</p>
-      </dd>
-    </div>
-  );
-}
-
-/** The members count as a sentence; `listMembers()` counts the signed-in person. */
-function whoCanOpen(members: number): string {
-  return members === 1
-    ? "You alone can open it."
-    : `${members} people can open it.`;
-}
-
-// The build skill `everyapp create` links into a new app, where coding agents
-// look for it. A convention of the CLI (packages/cli/src/lib/app/skill.ts), not
-// a manifest field, so the page names it as a constant; a test in the CLI
-// (packages/cli/src/lib/app/starterSkills.test.ts) holds it to the skills the
-// CLI ships.
-const BUILD_SKILL = "build-every-app";
-
-// What the page suggests saying to a coding agent.
-const PROMPT =
-  "Turn this into a shared todo list for my household, with separate lists for groceries and chores.";
-
-// A white panel on the page's grey, as OpenCRM's lists and settings have.
-const panel =
-  "overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-xs";
-const note = "text-sm text-muted-foreground";
+const card =
+  "flex rounded-xl bg-card text-card-foreground shadow-xs ring-1 ring-border transition-[box-shadow,transform] hover:-translate-y-px hover:shadow-md";

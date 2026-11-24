@@ -12,9 +12,12 @@ import { ThemePreferenceRadio } from "@/client/components/ThemePreferenceMenuIte
  */
 export function AppShell({
   nav,
+  wide,
   children,
 }: {
   nav?: ReactNode;
+  /** A workspace that uses the whole window (a table beside a detail pane), not the reading column. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   // From the root route's loader (src/serverFunctions/gateway.ts).
@@ -28,7 +31,7 @@ export function AppShell({
     <div className="flex h-dvh flex-col">
       <header className="shrink-0 border-b border-border">
         <div
-          className={`${COLUMN} flex h-12 items-center justify-between gap-3`}
+          className={`${wide ? WIDE : COLUMN} flex h-12 items-center justify-between gap-3`}
         >
           <div className="flex min-w-0 items-center gap-4">
             {gatewayUrl ? (
@@ -46,9 +49,15 @@ export function AppShell({
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <main className={`${COLUMN} space-y-10 pt-8 pb-24 md:pt-10`}>
-          {children}
-        </main>
+        {wide ? (
+          <main className={`${WIDE} flex h-full flex-col gap-3 py-4`}>
+            {children}
+          </main>
+        ) : (
+          <main className={`${COLUMN} space-y-10 pt-8 pb-24 md:pt-10`}>
+            {children}
+          </main>
+        )}
       </div>
     </div>
   );
@@ -56,3 +65,4 @@ export function AppShell({
 
 /** The column the bar and the page share. */
 const COLUMN = "mx-auto w-full max-w-3xl px-4 md:px-10";
+const WIDE = "mx-auto w-full max-w-[1600px] px-4 md:px-6";
