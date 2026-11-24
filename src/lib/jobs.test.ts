@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SOURCES, autoMap, fillInputs, identityBody, judgeValue, listRecords, parseCsv, recordsOf, searchBody } from "./jobs";
+import { COLUMN_JOBS, SOURCES, autoMap, cellFrom, fillInputs, identityBody, judgeValue, listRecords, parseCsv, recordsOf, searchBody } from "./jobs";
 
 test("a search answer becomes named rows, whichever provider served it", () => {
   const answer = { output: { companies: [
@@ -38,4 +38,21 @@ test("a described search says its country in words; a field search keeps the cou
   expect(searchBody(companies, { q: "AI design agent", country: "AU" })).toEqual({ body: { q: "AI design agent headquartered in Australia" }, prefer: "exa" });
   expect(searchBody(companies, { industry: "software", country: "AU" })).toEqual({ body: { industry: "software", country: "AU" }, prefer: undefined });
   expect(searchBody(companies, { country: "AU" })).toBeNull();
+});
+
+test("a list answer is one cell: its items in short, and how many", () => {
+  const found = recordsOf({ output: { jobs: [{ title: "Head of Sales", url: "x" }, { title: "SDR" }], count: 2 } }, "jobs");
+  expect(cellFrom(found, "*")).toBe("Head of Sales\nSDR");
+  expect(cellFrom(found, "count")).toBe(2);
+  expect(cellFrom([], "*")).toBeNull();
+});
+
+test("find people at company keeps its typed title and limit beside the row's domain", () => {
+  const def = COLUMN_JOBS.find((j) => j.id === "people_at")!;
+  const inputs = fillInputs({ company_domain: "{domain}", title: "Head of Sales", limit: "3" }, { domain: "attio.com" });
+  expect(identityBody(def.identity, inputs)).toEqual({ company_domain: "attio.com", title: "Head of Sales", limit: 3 });
+});
+
+test("every column job keeps only fields it answers", () => {
+  for (const j of COLUMN_JOBS) expect(j.keep.every((k) => j.fields.includes(k)), j.id).toBe(true);
 });

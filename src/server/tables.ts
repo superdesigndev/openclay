@@ -21,6 +21,7 @@ const judge = z.object({ type: z.enum(["noul", "choice"]), instructions: z.strin
 const job = z.object({
   group: z.string().max(80), tool: z.string().max(120), inputs: z.record(z.string(), z.string().max(500)),
   field: z.string().max(80).optional(), linked: z.boolean().optional(), child: z.string().optional(), judge: judge.optional(),
+  identity: z.array(z.array(z.string().max(60)).max(6)).max(8).optional(), list: z.string().max(60).optional(),
 }).strict();
 const column = z.object({ id: z.string().min(1).max(80), label: z.string().min(1).max(120), job: job.optional() }).strict();
 const id = z.string().uuid();
@@ -223,20 +224,22 @@ export async function runRow(orgId: string, { tableId, group, rowId }: z.infer<t
   }
 
   const inputs = fillInputs(spec.inputs, row.cells);
-  const body = identityBody(def?.identity ?? [], inputs);
+  const identity = spec.identity ?? def?.identity ?? [];
+  const body = identityBody(identity, inputs);
   if (!body) {
-    const needs = (def?.identity ?? []).map((alt) => alt.join(" + ")).join(", or ");
+    const needs = identity.map((alt) => alt.join(" + ")).join(", or ");
     return done({ state: "miss", error: `This row has no ${needs}`, cost_micro: 0, inputs });
   }
-  const a = await treg(spec.tool, spec.linked ? { ...body, limit: PEOPLE_PER_COMPANY } : body);
+  const perCompany = Math.min(25, Math.max(1, Number(body.limit) || PEOPLE_PER_COMPANY));
+  const a = await treg(spec.tool, spec.linked ? { ...body, limit: perCompany } : body, spec.linked ? searchCap(perCompany) : ROUTE_CAP_USD);
   // a lookup's 404 is the provider saying it has nothing on this row
   if (a.status === 404) return done({ state: "miss", cost_micro: a.costMicro, inputs: body });
   if (a.status >= 400) return done({ state: "error", error: refusal(a), cost_micro: a.costMicro, inputs: body });
-  const found = recordsOf(a.json);
+  const found = recordsOf(a.json, spec.list);
 
   // the people found go to a table of their own, linked to this row
   if (spec.linked) {
-    const { records } = listRecords("people", found, PEOPLE_PER_COMPANY);
+    const { records } = listRecords("people", found, perCompany);
     for (const r of records) r.company_domain ||= String(body.company_domain ?? "");
     let [child] = await db.select().from(tables).where(and(eq(tables.parentId, tableId), eq(tables.parentGroup, group), eq(tables.orgId, orgId)));
     if (!child && records.length) {

@@ -17,6 +17,10 @@ export interface Job {
   inputs: Record<string, string>;
   /** The answer's field this column holds. */
   field?: string;
+  /** The input sets a call can be made of (any one alternative), kept with the column. */
+  identity?: string[][];
+  /** The answer's field that holds a list (jobs, posts, articles): its items are the rows read. */
+  list?: string;
   /** Writes its rows to another table (Find people at company). */
   linked?: boolean;
   child?: string;
@@ -89,10 +93,11 @@ export const SOURCES: Source[] = [
   },
   {
     id: "people", label: "Find people", kind: "people", tool: "treg.people.search", icon: "users", tint: "#7c3aed",
-    hint: "Filter by role, company, place or a description",
+    hint: "Filter by role, company, place or a description", split: "company_domain",
     filters: [
       { key: "title", label: "Job title", placeholder: "Head of Growth", type: "text", identity: true, suggested: true },
-      { key: "company_domain", label: "Company domain", placeholder: "ramp.com", type: "text", identity: true, suggested: true },
+      // several domains: one search each, so a title can be looked for across a list of companies
+      { key: "company_domain", label: "Company domains", placeholder: "ramp.com, brex.com", type: "tags", identity: true, suggested: true },
       { key: "country", label: "Country", placeholder: "", type: "country", suggested: true },
       { key: "keywords", label: "Skills and topics", placeholder: "fintech, payments", type: "tags", suggested: true },
       { key: "location", label: "Location", placeholder: "London, United Kingdom", type: "text" },
@@ -153,32 +158,86 @@ export interface ColumnJob {
   note: string;
   tool: string;
   identity: string[][];
+  /** What it answers; "*" is a list answer in short (its items' titles). */
   fields: string[];
   keep: string[];
+  /** The answer's field that holds a list. */
+  list?: string;
+  /** Inputs typed once for every row, with what they start as ("{name}" is the row's name column). */
+  settings?: { key: string; label: string; placeholder: string; value?: string }[];
   linked?: boolean;
   judge?: boolean;
   on?: Kind[];
 }
+const PEOPLE: Kind[] = ["people", "rows"], COMPANIES: Kind[] = ["companies", "rows"];
+const LIST = { fields: ["*", "count"], keep: ["*"] };
+// From treg.to's routed tools (catalog/search?q=treg, catalog/endpoints/<tool>): one entry each, treg
+// picks the provider. ponytail: a list written from the catalog on 2026-11-24; read it live when it drifts.
 export const COLUMN_JOBS: ColumnJob[] = [
   { id: "judge", group: "AI", label: "Ask AI to judge", note: "A yes/no or a label, judged from the row", tool: "openrouter.ai-judge.decide", judge: true, identity: [], fields: [], keep: [] },
-  { id: "people_at", group: "People", label: "Find people at company", note: "Writes the people to a new table, linked to this one", tool: "treg.people.search", linked: true, on: ["companies", "rows"],
-    identity: [["company_domain"]], fields: [], keep: [] },
-  { id: "email", on: ["people", "rows"], group: "Contact info", label: "Find work email", note: "From a name and domain, or a LinkedIn profile", tool: "treg.people.email.find",
+  { id: "ask_chatgpt", group: "AI", label: "Research with ChatGPT search", note: "Ask a question about each row; it searches the web and answers", tool: "treg.ai-search.chatgpt.scrape",
+    identity: [["q"]], fields: ["answer"], keep: ["answer"],
+    settings: [{ key: "q", label: "Question", placeholder: "What does {name} sell, and to whom?", value: "What does {name} ({domain}) sell, and to whom? Answer in one sentence." }] },
+
+  { id: "people_at", group: "People", label: "Find people at company", note: "Writes the people to a new table, linked to this one", tool: "treg.people.search", linked: true, on: COMPANIES,
+    identity: [["company_domain"]], fields: [], keep: [],
+    settings: [
+      { key: "title", label: "Job title", placeholder: "Head of Sales (empty: anyone)" },
+      { key: "country", label: "Country code", placeholder: "US (optional)" },
+      { key: "limit", label: "People per company", placeholder: "5", value: "5" },
+    ] },
+
+  { id: "email", on: PEOPLE, group: "Contact info", label: "Find work email", note: "From a name and domain, or a LinkedIn profile", tool: "treg.people.email.find",
     identity: [["domain", "full_name"], ["domain", "first_name", "last_name"], ["linkedin_url"]], fields: ["email", "verified", "confidence"], keep: ["email", "verified"] },
-  { id: "verify", on: ["people", "rows"], group: "Contact info", label: "Verify email", note: "Whether an address will bounce", tool: "treg.people.email.verify",
+  { id: "personal_email", on: PEOPLE, group: "Contact info", label: "Find personal email", note: "From a LinkedIn profile or a work email", tool: "treg.people.email.find.personal",
+    identity: [["linkedin_url"], ["email"]], fields: ["email", "verified"], keep: ["email"] },
+  { id: "verify", on: PEOPLE, group: "Contact info", label: "Verify email", note: "Whether an address will bounce", tool: "treg.people.email.verify",
     identity: [["email"]], fields: ["valid", "status", "score"], keep: ["valid", "status"] },
-  { id: "phone", on: ["people", "rows"], group: "Contact info", label: "Find mobile phone", note: "From a LinkedIn profile, an email, or a name and domain", tool: "treg.people.phone.find",
+  { id: "phone", on: PEOPLE, group: "Contact info", label: "Find mobile phone", note: "From a LinkedIn profile, an email, or a name and domain", tool: "treg.people.phone.find",
     identity: [["linkedin_url"], ["email"], ["domain", "full_name"]], fields: ["phone", "line_type", "country_code"], keep: ["phone"] },
-  { id: "company", on: ["companies", "rows"], group: "Enrich", label: "Enrich company", note: "Industry, size, location, LinkedIn", tool: "treg.companies.enrich",
+  { id: "linkedin_from_email", on: PEOPLE, group: "Contact info", label: "Find LinkedIn from email", note: "The profile behind an email address", tool: "treg.people.identity.resolve",
+    identity: [["email"]], fields: ["linkedin_url", "full_name"], keep: ["linkedin_url"] },
+
+  { id: "company", on: COMPANIES, group: "Enrich", label: "Enrich company", note: "Industry, size, location, LinkedIn", tool: "treg.companies.enrich",
     identity: [["domain"], ["website"], ["name"], ["linkedin_url"]],
     fields: ["name", "domain", "website", "description", "industry", "employees", "founded", "location", "linkedin_url"],
     keep: ["industry", "employees", "founded", "location", "linkedin_url"] },
-  { id: "person", on: ["people", "rows"], group: "Enrich", label: "Enrich person", note: "Title, company, location, LinkedIn", tool: "treg.people.enrich",
+  { id: "linkedin_company", on: COMPANIES, group: "Enrich", label: "LinkedIn company page", note: "Followers, headcount and description from its LinkedIn page", tool: "treg.linkedin.company.profile",
+    identity: [["linkedin_url"]], fields: ["name", "description", "website", "followers", "employees", "location"], keep: ["followers", "employees"] },
+  { id: "person", on: PEOPLE, group: "Enrich", label: "Enrich person", note: "Title, company, location, LinkedIn", tool: "treg.people.enrich",
     identity: [["email"], ["linkedin_url"], ["domain", "full_name"]],
     fields: ["full_name", "first_name", "last_name", "title", "company", "company_domain", "linkedin_url", "location"],
     keep: ["title", "company", "location", "linkedin_url"] },
-  { id: "news_mentions", on: ["companies", "rows"], group: "Signals", label: "Search news mentions", note: "Recent articles that name the company", tool: "treg.google.serp.news",
-    identity: [["q"]], fields: ["title", "url", "source"], keep: ["title", "url"] },
+  { id: "linkedin_person", on: PEOPLE, group: "Enrich", label: "LinkedIn profile", note: "Headline, location, followers from a LinkedIn profile", tool: "treg.linkedin.user.profile",
+    identity: [["linkedin_url"]], fields: ["full_name", "first_name", "last_name", "headline", "location", "followers", "connections"], keep: ["headline", "followers"] },
+  { id: "salary", on: PEOPLE, group: "Enrich", label: "Salary benchmark", note: "What the job title pays", tool: "treg.jobs.salary.benchmark",
+    identity: [["title"]], fields: ["p50", "p10", "p25", "p75", "p90", "currency", "count"], keep: ["p50", "currency"] },
+  { id: "x_profile", group: "Enrich", label: "X profile", note: "Followers and bio of an X account", tool: "treg.x.user.profile",
+    identity: [["username"]], fields: ["username", "name", "followers", "following", "posts_count", "is_verified"], keep: ["followers"] },
+
+  { id: "jobs", on: COMPANIES, group: "Signals", label: "Open job postings", note: "The roles a company is hiring for now", tool: "treg.companies.jobs",
+    identity: [["domain"], ["name"]], list: "jobs", ...LIST },
+  { id: "company_news", on: COMPANIES, group: "Signals", label: "Company news", note: "Recent news and signals about the company", tool: "treg.companies.news",
+    identity: [["domain"]], list: "articles", ...LIST },
+  { id: "news_mentions", on: COMPANIES, group: "Signals", label: "Search news mentions", note: "Recent articles that name the company", tool: "treg.google.serp.news",
+    identity: [["q"]], list: "results", ...LIST, settings: [{ key: "q", label: "Search for", placeholder: '"{name}"', value: '"{name}"' }] },
+  { id: "x_mentions", on: COMPANIES, group: "Signals", label: "Find X mentions", note: "Recent X posts that name the company", tool: "treg.x.search.posts",
+    identity: [["q"]], list: "posts", ...LIST, settings: [{ key: "q", label: "Search for", placeholder: '"{name}"', value: '"{name}"' }] },
+  { id: "meta_ads", on: COMPANIES, group: "Signals", label: "Meta ads running", note: "The ads a company runs on Facebook and Instagram", tool: "treg.meta-ads.library.advertiser",
+    identity: [["company_domain"], ["company_name"]], list: "ads", fields: ["*", "count", "page_name"], keep: ["*", "count"] },
+  { id: "linkedin_posts", on: PEOPLE, group: "Signals", label: "Recent LinkedIn posts", note: "What the person posted lately", tool: "treg.linkedin.user.posts",
+    identity: [["linkedin_url"]], list: "posts", ...LIST },
+  { id: "x_posts", group: "Signals", label: "Recent X posts", note: "What an X account posted lately", tool: "treg.x.user.posts",
+    identity: [["username"]], list: "posts", ...LIST },
+  { id: "similar", on: COMPANIES, group: "Signals", label: "Lookalike companies", note: "Companies similar to this one", tool: "treg.companies.similar",
+    identity: [["domain"]], list: "companies", ...LIST },
+
+  { id: "web_search", group: "Web", label: "Web search", note: "The top results for a search about each row", tool: "treg.web.search",
+    identity: [["q"]], list: "results", ...LIST, settings: [{ key: "q", label: "Search for", placeholder: "{name} pricing", value: "{name} pricing" }] },
+  { id: "read_site", on: COMPANIES, group: "Web", label: "Read website", note: "The text of the company's homepage", tool: "treg.web.extract",
+    identity: [["url"]], list: "pages", ...LIST },
+  { id: "backlinks", on: COMPANIES, group: "Web", label: "Backlinks summary", note: "How many sites link to the domain", tool: "treg.web.backlinks.summary",
+    identity: [["target"]], fields: ["backlinks", "referring_domains"], keep: ["referring_domains"] },
 ];
 export const JEV_MODEL = "typesafe/jev-1.13";
 
@@ -194,6 +253,11 @@ const ALIASES: Record<string, string[]> = {
   email: ["email", "work_email"],
   website: ["website", "company_website", "url", "domain"],
   name: ["name", "company_name", "company"],
+  company_name: ["name", "company_name", "company"],
+  title: ["title", "job_title"],
+  username: ["x_handle", "twitter", "username", "handle"],
+  target: ["domain", "website", "company_domain", "url"],
+  url: ["website", "domain", "company_domain", "url"],
 };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
@@ -209,8 +273,6 @@ export function autoMap(identity: string[][], columns: Column[], kind: Kind): Re
     const hit = names.find((n) => byName.has(n));
     if (hit) mapping[input] = `{${byName.get(hit)}}`;
   }
-  // a keyword search by the company's name
-  if (identity.length === 1 && identity[0]![0] === "q" && byName.has("name")) mapping.q = `"{${byName.get("name")}}"`;
   return mapping;
 }
 
@@ -223,7 +285,7 @@ export function host(value: unknown): string {
     return s;
   }
 }
-const HOST_INPUTS = new Set(["domain", "company_domain"]);
+const HOST_INPUTS = new Set(["domain", "company_domain", "target"]);
 
 /** A row's inputs from a mapping like {domain: '{website}', title: 'founder'}. Empty inputs drop out. */
 export function fillInputs(mapping: Record<string, string>, cells: Record<string, Cell>): Record<string, string | number> {
@@ -238,6 +300,7 @@ export function fillInputs(mapping: Record<string, string>, cells: Record<string
       return value == null ? "" : String(value);
     }).trim();
     if (HOST_INPUTS.has(input)) v = host(v);
+    if (input === "url" && v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
     if (v && v !== '""') out[input] = v;
   }
   return out;
@@ -258,9 +321,15 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 /** A /call/ answer as records: its `output`, a list inside it as rows, or the one object. */
-export function recordsOf(answer: unknown): Rec[] {
+export function recordsOf(answer: unknown, list?: string): Rec[] {
   if (!isRec(answer)) return [];
   const out = isRec(answer.output) ? answer.output : isRec(answer.result) ? answer.result : answer;
+  if (list) {
+    const items = out[list];
+    // the list's size rides along, so a `count` column can read it
+    const count = typeof out.count === "number" ? out.count : Array.isArray(items) ? items.length : 0;
+    return Array.isArray(items) ? items.filter(isRec).map((r) => ({ ...r, count })) : [];
+  }
   for (const k of ["companies", "people", "results", "items", "data"]) {
     const list = out[k];
     if (Array.isArray(list)) return list.filter(isRec);
@@ -328,6 +397,12 @@ export function listRecords(kind: Kind, rows: Rec[], limit = Infinity) {
 
 /** One cell from a list answer (several news articles): every row's value, joined. */
 export function cellFrom(rows: Rec[], field: string): Cell {
+  if (field === "*") {
+    // a list answer in short: each item by its title, text or link
+    const said = rows.map((r) => first(r.title, r.job_title, r.name, r.headline, r.text, r.caption, r.snippet, r.markdown, r.content, r.body, r.url, r.link).replace(/\s+/g, " ").slice(0, rows.length === 1 ? 1500 : 300)).filter(Boolean);
+    return said.length ? said.slice(0, 8).join("\n") : null;
+  }
+  if (field === "count") return rows.length ? Number(rows[0]!.count ?? rows.length) : null;
   const values = rows.map((r) => r[field]).filter((v) => v != null && v !== "");
   if (values.length <= 1) {
     const v = values[0];

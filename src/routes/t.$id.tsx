@@ -267,7 +267,9 @@ function CellView({ row, column, busy }: { row: Row; column: Column; busy: boole
   if (column.job?.linked) return <Pill tone="link">{value} →</Pill>;
   if (column.job?.judge && (value === "Yes" || value === "No")) return <Pill tone={value === "Yes" ? "yes" : "muted"}>{value}</Pill>;
   if (typeof value === "boolean") return <Pill tone={value ? "yes" : "muted"}>{String(value)}</Pill>;
-  return <>{String(value)}</>;
+  const text = String(value);
+  const lines = text.split("\n");
+  return <>{lines.length > 1 ? `${lines[0]}  +${lines.length - 1}` : text}</>;
 }
 
 function ColumnMenu({ column, left, running, onRename, onRun, onDelete, close }: {
@@ -370,8 +372,13 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
   def: ColumnJob; columns: Column[]; kind: string; rows: number;
   back: () => void; close: () => void; add: (added: Column[], runFirst: boolean) => Promise<void>;
 }) {
-  const inputs = [...new Set(def.identity.flat())];
-  const [mapping, setMapping] = useState(() => autoMap(def.identity, columns, kind as never));
+  const settings = def.settings ?? [];
+  // what a column feeds: the tool's inputs, minus the ones typed once for every row
+  const inputs = [...new Set(def.identity.flat())].filter((k) => !settings.some((x) => x.key === k));
+  const [mapping, setMapping] = useState<Record<string, string>>(() => ({
+    ...autoMap(def.identity, columns, kind as never),
+    ...Object.fromEntries(settings.filter((x) => x.value).map((x) => [x.key, x.value!])),
+  }));
   const [keep, setKeep] = useState(def.keep);
   const [label, setLabel] = useState(def.judge ? "" : def.linked ? "People" : "");
   const [question, setQuestion] = useState("");
@@ -382,7 +389,10 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
 
   function build(): Column[] {
     const group = uniqueColumnId(columns.map((c) => ({ id: c.job?.group ?? "", label: "" })), def.id);
-    const job: Job = { group, tool: def.tool, inputs: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v.trim())) };
+    const job: Job = {
+      group, tool: def.tool, identity: def.identity, ...(def.list ? { list: def.list } : {}),
+      inputs: Object.fromEntries(Object.entries(mapping).filter(([, v]) => v.trim())),
+    };
     if (def.judge) {
       const picked = labels.split(",").map((l) => l.trim()).filter(Boolean);
       const judge = { type: picked.length > 1 ? ("choice" as const) : ("noul" as const), instructions: question.trim(), labels: picked.length > 1 ? picked : [] };
@@ -390,7 +400,11 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
     }
     if (def.linked) return [{ id: uniqueColumnId(columns, label || "people"), label: label.trim() || "People", job: { ...job, linked: true } }];
     const made: Column[] = [];
-    for (const field of keep) made.push({ id: uniqueColumnId([...columns, ...made], field), label: field, job: { ...job, field } });
+    // a list answer's column is named after the enrichment ("Open job postings"), a field's after the field
+    for (const field of keep) {
+      const label = field === "*" ? def.label : def.list ? `${def.label} ${field}` : field;
+      made.push({ id: uniqueColumnId([...columns, ...made], label), label, job: { ...job, field } });
+    }
     return made;
   }
 
@@ -416,7 +430,18 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
           </>
         ) : (
           <>
-            <h4 className={h4}>Inputs</h4>
+            {settings.map((x) => (
+              <label key={x.key} className="mt-3 flex flex-col gap-1">
+                <span className="font-medium">{x.label}</span>
+                <Input value={mapping[x.key] ?? ""} placeholder={x.placeholder} onChange={(event) => setMapping((m) => ({ ...m, [x.key]: event.target.value }))} />
+              </label>
+            ))}
+            {settings.some((x) => (x.value ?? "").includes("{")) && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {"{column}"} is replaced by each row's value: {columns.filter((c) => !c.job).slice(0, 6).map((c) => `{${c.id}}`).join(" ")}
+              </p>
+            )}
+            {inputs.length > 0 && <h4 className={h4}>Inputs</h4>}
             {inputs.map((input) => (
               <div key={input} className="mb-2 grid grid-cols-[120px_1fr] items-center gap-2.5">
                 <span className="font-medium">{input.replace(/_/g, " ")}</span>
@@ -432,11 +457,13 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
                 </select>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">
-              A row needs {def.identity.map((alt) => alt.join(" + ").replace(/_/g, " ")).join(", or ")}.
-            </p>
+            {inputs.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                A row needs {def.identity.map((alt) => alt.join(" + ").replace(/_/g, " ")).join(", or ")}.
+              </p>
+            )}
             {def.linked ? (
-              <p className="mt-3 text-xs text-muted-foreground">Up to 5 people a company go to a new table, linked to this one.</p>
+              <p className="mt-3 text-xs text-muted-foreground">The people found go to a new table, linked to this one.</p>
             ) : (
               <>
                 <h4 className={h4}>Columns to add</h4>
@@ -450,7 +477,7 @@ function ConfigPanel({ def, columns, kind, rows, back, close, add }: {
                         onClick={() => setKeep(on ? keep.filter((k) => k !== f) : [...keep, f])}
                         className={`cursor-pointer rounded-full border px-2.5 py-1 select-none ${on ? "border-info bg-info/10 text-info" : "border-border hover:bg-muted"}`}
                       >
-                        {f}
+                        {f === "*" ? "the list" : f}
                       </button>
                     );
                   })}
