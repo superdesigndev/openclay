@@ -4,7 +4,7 @@ import { defineEveryApp } from "@every-app/sdk";
 // the bindings it lists (env.DB), never the file.
 export default defineEveryApp({
   id: "openenrich",
-  name: "OpenEnrich",
+  name: "OpenClay",
   description:
     "Build a list of companies or people, then enrich every row: emails, phones, company data, AI judgments.",
   resources: {

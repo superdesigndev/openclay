@@ -10,7 +10,7 @@ import { createTable, deleteTable, getTables } from "@/serverFunctions/tables";
 
 export const Route = createFileRoute("/")({
   loader: () => getTables(),
-  head: () => ({ meta: [{ title: "OpenEnrich" }] }),
+  head: () => ({ meta: [{ title: "OpenClay" }] }),
   component: Start,
 });
 
@@ -38,7 +38,7 @@ function Start() {
   return (
     <AppShell wide>
       <div className="mx-auto w-full max-w-[1040px] overflow-y-auto pt-6 pb-16">
-        <h1 className="text-3xl font-semibold tracking-tight">OpenEnrich</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">OpenClay</h1>
         <p className="mt-2 max-w-xl text-muted-foreground">
           Build a list of companies or people, then enrich every row: work emails, phones, company
           data and AI judgments. Each cell is one call through treg, on your team's balance.

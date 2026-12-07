@@ -1,10 +1,10 @@
-# OpenEnrich
+# OpenClay
 
 > **Build a list of companies or people, then enrich every row.**
 >
 > Emails, phones, company data and AI judgments, filled in column by column.
 
-![OpenEnrich home: find companies, find people, lookalikes, news on a topic, import CSV](docs/screenshot-home.png)
+![OpenClay home: find companies, find people, lookalikes, news on a topic, import CSV](docs/screenshot-home.png)
 
 ![Finding companies by industry, with the Treg providers that fit the filters](docs/screenshot-search.png)
 
@@ -18,7 +18,7 @@
 ## Install on EveryApp
 
 ```bash
-pnpm everyapp install https://github.com/superdesigndev/open-enrich
+pnpm everyapp install https://github.com/superdesigndev/openclay
 pnpm everyapp configure openenrich
 ```
 
