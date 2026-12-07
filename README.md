@@ -4,9 +4,13 @@
 >
 > Emails, phones, company data and AI judgments, filled in column by column.
 
+![OpenEnrich home: find companies, find people, lookalikes, news on a topic, import CSV](docs/screenshot-home.png)
+
+![Finding companies by industry, with the Treg providers that fit the filters](docs/screenshot-search.png)
+
 ## Features
 
-- Start a table from a search: companies or people, with a filter builder and suggested filters, or described in plain words.
+- Start a table from a search: companies or people, lookalikes of companies you know, or news on a topic. Use the filter builder, describe what you want in plain words, or import a CSV.
 - Add enrichment columns (emails, phones, company details, people at a company) and run them row by row. Each cell shows its provider and cost.
 - Every search and lookup runs through [Treg](https://treg.to), paid per call from a prepaid balance. The Gateway holds the key; the app never sees it.
 - MCP tools for Claude Code, Cursor and your other AI clients: list your tables and read their rows.
