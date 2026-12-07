@@ -19,7 +19,7 @@
 
 ```bash
 pnpm everyapp install https://github.com/superdesigndev/openclay
-pnpm everyapp configure openenrich
+pnpm everyapp configure openclay
 ```
 
 `configure` asks for a Treg team token (`treg org agent-new <name>`, see [treg.to/docs](https://treg.to/docs)). The app stays closed until it's set. Run `install` again later to update.

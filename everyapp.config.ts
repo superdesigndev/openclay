@@ -3,7 +3,7 @@ import { defineEveryApp } from "@every-app/sdk";
 // defineEveryApp types the manifest. The Gateway keeps it; the Worker gets
 // the bindings it lists (env.DB), never the file.
 export default defineEveryApp({
-  id: "openenrich",
+  id: "openclay",
   name: "OpenClay",
   description:
     "Build a list of companies or people, then enrich every row: emails, phones, company data, AI judgments.",
@@ -17,7 +17,7 @@ export default defineEveryApp({
       why: "Runs the searches and the enrichment of each row.",
     },
   },
-  // `everyapp configure openenrich` walks these.
+  // `everyapp configure openclay` walks these.
   features: {
     treg: {
       name: "Treg",
