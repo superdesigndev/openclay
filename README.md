@@ -4,9 +4,7 @@
 >
 > Emails, phones, company data and AI judgments, filled in column by column.
 
-![OpenClay home: find companies, find people, lookalikes, news on a topic, import CSV](docs/screenshot-home.png)
-
-![Finding companies by industry, with the Treg providers that fit the filters](docs/screenshot-search.png)
+![OpenClay: find companies, find people, lookalikes, news on a topic or import a CSV, then build a table from a search](docs/openclay.png)
 
 ## Features
 
