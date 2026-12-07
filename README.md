@@ -1,36 +1,37 @@
-# Openenrich
+# OpenEnrich
 
-A private web app on Cloudflare behind your EveryApp Gateway. The Gateway signs people in; the app gets who they are. It starts as a todo list whose first screen shows who you are and what the app was allowed. Each person sees only their own todos: every query in `src/server/todos.ts` takes the signed-in user's id, and what an app shares between people is up to the app. Tell your coding agent what it should become: the notes it reads are in `AGENTS.md`.
+> **Build a list of companies or people, then enrich every row.**
+>
+> Emails, phones, company data and AI judgments, filled in column by column.
 
-## What's here
+## Features
 
-The todo list is the example; the rest is the plumbing that makes it an EveryApp app. Replace the example, keep the plumbing.
+- Start a table from a search: companies or people, with a filter builder and suggested filters, or described in plain words.
+- Add enrichment columns (emails, phones, company details, people at a company) and run them row by row. Each cell shows its provider and cost.
+- Every search and lookup runs through [Treg](https://treg.to), paid per call from a prepaid balance. The Gateway holds the key; the app never sees it.
+- MCP tools for Claude Code, Cursor and your other AI clients: list your tables and read their rows.
 
-- The example: `src/routes/index.tsx` (the page), `src/serverFunctions/` (what the page calls, each behind the signed-in user: the todos, and in `home.ts` the first screen's facts), `src/server/todos.ts` and its test (the queries), `src/db/schema.ts` and `drizzle/` (the table and its migrations), `src/tools.ts` (the same todos as tools for AI clients), `src/routes/health.ts` (a JSON endpoint without a page; private, like every route not named under `public` in `everyapp.config.ts`).
-- The plumbing: `everyapp.config.ts` (what the app is and what the Gateway allows it), `cloudflare.config.ts` (builds the Worker from it), `src/entry.worker.ts` (wraps the app in `everyApp()`, which verifies what the Gateway sent and serves the tools), `src/db/index.ts`, `src/env.d.ts`, `vite.config.ts`, `drizzle.config.ts`.
-- The shell: `src/routes/__root.tsx`, `src/router.tsx`, `src/serverFunctions/gateway.ts` (where the Gateway is). `src/routeTree.gen.ts` is generated.
-- The look, the one the open EveryApp apps share: `src/client/components/ui/` (shadcn components on Base UI, as files you own; `pnpm dlx shadcn@4.21.4 add <name>` adds another in the same style, from `components.json`), `src/client/components/` (`AppShell`, the frame every page sits in; `PageHeader`; `CopyButton`; the light, dark or system pick), `src/client/styles/app.css` (the colours, light and dark) and `src/client/lib/theme.ts` (the pick, shared with the launcher and every other app).
-- The skills: `.agents/skills/` and `.claude/skills/` hold links `everyapp create` makes to the CLI's own `everyapp` (runs the commands) and `build-every-app` (how to build one, with patterns from real apps), in `node_modules/everyapp/skills/`, so they always match the CLI the app pins. Your coding agent reads them, with `AGENTS.md`.
+## Install on EveryApp
 
-## Run it
-
-```sh
-pnpm install   # done by `everyapp create`; needed after a fresh clone
-pnpm dev
+```bash
+pnpm everyapp install https://github.com/superdesigndev/open-enrich
+pnpm everyapp configure openenrich
 ```
 
-Open the address it prints. You're signed in as a test user. Ctrl+C stops it.
+`configure` asks for a Treg team token (`treg org agent-new <name>`, see [treg.to/docs](https://treg.to/docs)). The app stays closed until it's set. Run `install` again later to update.
 
-## Put it online
+No Gateway yet? `install` offers to set one up in your Cloudflare account first.
 
-```sh
-pnpm run deploy
+## Develop
+
+```bash
+pnpm install
+pnpm dev      # local Gateway, signed in as a test user
+pnpm deploy   # deploy this checkout to your Gateway
 ```
 
-It prints the app's address and who can open it. Run it again for every change you want live.
+Notes for coding agents are in [AGENTS.md](AGENTS.md). Every push to `main` publishes a release (`.github/workflows/release.yml`) that `everyapp install` picks up.
 
-The first deploy puts the app's Worker, its D1 database and its hostname with a certificate in your Cloudflare account, then redeploys the Gateway so it serves the app (upgrading the Gateway when your EveryApp checkout is newer than the one online). No Gateway yet? It offers to install one first. Later deploys change only the app. What it all costs: https://everyapp.com/docs/how-it-works#what-it-costs.
+## License
 
-## Use it from Claude, ChatGPT or Cursor
-
-Its tools are served by your Gateway at `https://<your gateway>/mcp`: https://everyapp.com/docs/connect-ai
+MIT

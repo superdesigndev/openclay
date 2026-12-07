@@ -7,8 +7,10 @@ node_modules
 .output/
 .tanstack/
 
-# everyapp's local state: the dev registry and the app's secrets file
-.everyapp/
+# everyapp's local state: the dev registry and the app's secrets file.
+# The bundled provider specs are shipped.
+.everyapp/*
+!.everyapp/providers/
 
 # local secrets, never committed
 .dev.vars*

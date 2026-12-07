@@ -17,4 +17,17 @@ export default defineEveryApp({
       why: "Runs the searches and the enrichment of each row.",
     },
   },
+  // `everyapp configure openenrich` walks these. Treg isn't in the Gateway's
+  // catalog, so its spec ships in .everyapp/providers/treg.json.
+  features: {
+    treg: {
+      name: "Treg",
+      required: true,
+      why: "Every search and enrichment runs through Treg, paid per lookup.",
+      steps: [
+        "Create a team token on Treg (treg org agent-new <name>): https://treg.to/docs",
+      ],
+      capabilities: ["treg"],
+    },
+  },
 });
